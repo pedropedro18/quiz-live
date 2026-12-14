@@ -6,7 +6,7 @@ import MathText from "./MathText.jsx";
 const socket = io(import.meta.env.VITE_SERVER_URL || undefined);
 const LETTERS = ["A", "B", "C", "D"];
 
-/* ---- Pagamento: TROCA o número do WhatsApp (indicativo + número, sem + nem espaços) ---- */
+/* ---- Pagamento ---- */
 const WHATSAPP = "244923030010";
 const IBAN = "AO06 0060 0146 0100 6673 1808 4";
 const PRECO = "5.000 Kz";
@@ -59,12 +59,67 @@ function Pagamento() {
   );
 }
 
+/* ---------------- Abertura com som ---------------- */
+
+function tocarFanfarra() {
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    const ctx = new AC();
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = "triangle";
+      o.frequency.value = f;
+      const t = ctx.currentTime + i * 0.15;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.3, t + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + (i === 3 ? 0.9 : 0.25));
+      o.connect(g);
+      g.connect(ctx.destination);
+      o.start(t);
+      o.stop(t + 1);
+    });
+  } catch {}
+}
+
+function Intro({ onEnter }) {
+  const [saindo, setSaindo] = useState(false);
+  const simbolos = ["∑", "π", "÷", "×", "+", "−", "√", "%", "∞", "²"];
+  return (
+    <div className={"intro" + (saindo ? " sai" : "")}>
+      {simbolos.map((s, i) => (
+        <span key={i} className="sym" style={{ left: `${i * 10 + 3}%`, animationDelay: `${i * 0.6}s` }}>
+          {s}
+        </span>
+      ))}
+      <div className="intro-box">
+        <div className="trofeu">🏆</div>
+        <h1>Desafio de Matemática</h1>
+        <p>Quem resolve mais rápido?</p>
+        <button
+          className="btn"
+          onClick={() => {
+            tocarFanfarra();
+            setSaindo(true);
+            setTimeout(onEnter, 600);
+          }}
+        >
+          Entrar na competição
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export default function App() {
+  const [intro, setIntro] = useState(true);
   const [mode, setMode] = useState("home");
   const [pass, setPass] = useState("");
 
   return (
     <main className="app">
+      {intro && <Intro onEnter={() => setIntro(false)} />}
+
       <header className="brand">
         <span className="mark">∑</span> Desafio de Matemática
       </header>

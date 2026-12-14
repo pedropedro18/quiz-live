@@ -142,3 +142,14 @@ button.opt:active { transform: translateY(2px); }
 .roster .pos { min-width: 22px; font-weight: 800; }
 .roster .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .roster .st { min-width: 18px; text-align: center; font-weight: 800; }
+.intro{position:fixed;inset:0;z-index:50;display:grid;place-items:center;text-align:center;
+  background:radial-gradient(circle at 50% 30%,#2b5cff,#0b1b4d 70%);color:#fff;overflow:hidden;transition:opacity .6s}
+.intro.sai{opacity:0}
+.intro-box{position:relative;z-index:1;padding:24px}
+.intro h1{font-size:clamp(2rem,8vw,3.5rem);margin:8px 0}
+.trofeu{font-size:6rem;animation:pulo 1.6s ease-in-out infinite}
+.intro .btn{margin-top:20px;animation:brilho 1.6s ease-in-out infinite}
+.sym{position:absolute;bottom:-60px;font-size:2.5rem;opacity:.25;animation:sobe 7s linear infinite}
+@keyframes sobe{to{transform:translateY(-120vh) rotate(360deg)}}
+@keyframes pulo{50%{transform:translateY(-14px) scale(1.08)}}
+@keyframes brilho{50%{box-shadow:0 0 28px 6px rgba(255,215,0,.7)}}
