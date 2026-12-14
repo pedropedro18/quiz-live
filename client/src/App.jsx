@@ -168,7 +168,53 @@ function Host() {
 
   return null;
 }
+function Host() {
+  const [roster, setRoster] = useState({ state: "lobby", players: [] });
 
+  useEffect(() => {
+    socket.on("roster", setRoster);
+    return () => socket.off("roster", setRoster);
+  }, []);
+
+  return (
+    <div className="host-layout">
+      <HostMain />
+      <Roster roster={roster} />
+    </div>
+  );
+}
+
+function Roster({ roster }) {
+  const asking = roster.state === "question";
+  const lobby = roster.state === "lobby";
+  const answered = roster.players.filter((p) => p.answered).length;
+
+  return (
+    <aside className="roster" aria-label="Alunos na competição">
+      <h2>Alunos ({roster.players.length})</h2>
+      {asking && (
+        <p className="roster-sub">
+          {answered} de {roster.players.length} já responderam
+        </p>
+      )}
+      {roster.players.length === 0 && <p className="roster-sub">Ainda ninguém entrou.</p>}
+      <ol>
+        {roster.players.map((p, i) => (
+          <li key={p.name} className={asking && p.answered ? "done" : ""}>
+            {!lobby && <span className="pos">{i + 1}</span>}
+            <span className="nm">{p.name}</span>
+            {!lobby && <b>{p.score}</b>}
+            {asking && (
+              <span className="st" title={p.answered ? "Já respondeu" : "Ainda a pensar"}>
+                {p.answered ? "✓" : "…"}
+              </span>
+            )}
+          </li>
+        ))}
+      </ol>
+    </aside>
+  );
+}
 /* ---------------- Aluno ---------------- */
 
 function Player() {

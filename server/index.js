@@ -39,7 +39,12 @@ function top(room, n) {
 function playerNames(room) {
   return [...room.players.values()].map((p) => p.name);
 }
-
+function sendRoster(room) {
+  const players = [...room.players.values()]
+    .map((p) => ({ name: p.name, score: p.score, answered: Boolean(p.answer) }))
+    .sort((a, b) => b.score - a.score);
+  io.to(room.hostId).emit("roster", { state: room.state, players });
+}
 function startQuestion(room) {
   const q = room.quiz.questions[room.index];
   room.durationMs = (q.time ?? 20) * 1000;
@@ -222,6 +227,9 @@ io.on("connection", (socket) => {
     }
   });
 });
-
+// Atualiza a lista de alunos no ecrã do professor a cada segundo.
+setInterval(() => {
+  for (const room of rooms.values()) sendRoster(room);
+}, 1000);
 const PORT = process.env.PORT || 3001;
 server.listen(PORT, () => console.log(`Servidor em http://localhost:${PORT}`));
