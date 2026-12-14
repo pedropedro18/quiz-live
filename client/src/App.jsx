@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { io } from "socket.io-client";
 import MathText from "./MathText.jsx";
+import Admin from "./Admin.jsx";
 
 // Em desenvolvimento usa o proxy do Vite; em produção define VITE_SERVER_URL.
 const socket = io(import.meta.env.VITE_SERVER_URL || undefined);
@@ -133,6 +134,7 @@ export default function App() {
           <div className="row">
             <button className="btn" onClick={() => setMode("player")}>Entrar numa sala</button>
             <button className="btn ghost" onClick={() => setMode("hostlogin")}>Sou o professor</button>
+            <button className="btn ghost" onClick={() => setMode("admin")}>Administração</button>
           </div>
           <Pagamento />
         </section>
@@ -157,6 +159,7 @@ export default function App() {
 
       {mode === "host" && <Host pass={pass} onError={() => setMode("hostlogin")} />}
       {mode === "player" && <Player />}
+      {mode === "admin" && <Admin />}
     </main>
   );
 }
