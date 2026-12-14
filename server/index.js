@@ -1,12 +1,59 @@
 import express from "express";
 import http from "http";
 import cors from "cors";
+import crypto from "crypto";
 import { Server } from "socket.io";
 import { sampleQuiz } from "./quiz.js";
+import { db } from "./db.js";
 
 const app = express();
 app.use(cors());
+app.use(express.json());
 app.get("/", (_req, res) => res.send("Servidor do quiz está a funcionar."));
+
+/* ---------------- Horário: todos os dias às 18:00 (Lisboa) ---------------- */
+
+const SESSAO = {
+  hora: 18,
+  minuto: 0,
+  abreAntesMin: 5, // a sala abre às 17:55
+  duracaoMin: 60, // e fecha às 19:00
+};
+
+function agoraLisboa() {
+  return new Date(new Date().toLocaleString("en-US", { timeZone: "Europe/Lisbon" }));
+}
+
+function salaAberta() {
+  // Para testes: ABRIR_SEMPRE=1 desliga a restrição horária.
+  if (process.env.ABRIR_SEMPRE === "1") return true;
+  const n = agoraLisboa();
+  const min = n.getHours() * 60 + n.getMinutes();
+  const inicio = SESSAO.hora * 60 + SESSAO.minuto;
+  return min >= inicio - SESSAO.abreAntesMin && min <= inicio + SESSAO.duracaoMin;
+}
+
+/* ---------------- Admin: criar e listar chaves ---------------- */
+
+const admin = (req, res, next) =>
+  process.env.ADMIN_PASS && req.headers["x-admin"] === process.env.ADMIN_PASS
+    ? next()
+    : res.sendStatus(401);
+
+app.post("/admin/chaves", admin, async (req, res) => {
+  const nome = String(req.body?.nome || "").trim().slice(0, 20);
+  if (!nome) return res.status(400).json({ erro: "Falta o nome" });
+  const chave = crypto.randomBytes(4).toString("hex").toUpperCase();
+  await db.query("INSERT INTO chaves (chave, nome) VALUES ($1,$2)", [chave, nome]);
+  res.json({ chave, nome });
+});
+
+app.get("/admin/chaves", admin, async (_req, res) => {
+  const r = await db.query("SELECT chave, nome, criada FROM chaves ORDER BY criada DESC");
+  res.json(r.rows);
+});
+
+/* ---------------- Servidor e salas ---------------- */
 
 const server = http.createServer(app);
 const io = new Server(server, {
@@ -39,12 +86,14 @@ function top(room, n) {
 function playerNames(room) {
   return [...room.players.values()].map((p) => p.name);
 }
+
 function sendRoster(room) {
   const players = [...room.players.values()]
     .map((p) => ({ name: p.name, score: p.score, answered: Boolean(p.answer) }))
     .sort((a, b) => b.score - a.score);
   io.to(room.hostId).emit("roster", { state: room.state, players });
 }
+
 function startQuestion(room) {
   const q = room.quiz.questions[room.index];
   room.durationMs = (q.time ?? 20) * 1000;
@@ -73,7 +122,7 @@ function endQuestion(room) {
   const q = room.quiz.questions[room.index];
   const counts = q.options.map(() => 0);
 
-  // Pontuação calculada aqui, no servidor: 500 a 1000 pontos, mais rápido = mais pontos.
+  // Pontuação calculada no servidor: 500 a 1000 pontos, mais rápido = mais pontos.
   for (const p of room.players.values()) {
     p.last = 0;
     if (p.answer) {
@@ -132,7 +181,10 @@ function closeRoom(room) {
 
 io.on("connection", (socket) => {
   // ---- Professor ----
-  socket.on("host:create", (_data, ack) => {
+  socket.on("host:create", (data, ack) => {
+    if (!process.env.ADMIN_PASS || data?.pass !== process.env.ADMIN_PASS) {
+      return ack?.({ error: "Password errada." });
+    }
     const code = makeCode();
     const room = {
       code,
@@ -180,21 +232,36 @@ io.on("connection", (socket) => {
   });
 
   // ---- Alunos ----
-  socket.on("player:join", ({ code, name } = {}, ack) => {
-    const room = rooms.get(String(code || "").trim());
-    const clean = String(name || "").trim().slice(0, 20);
-    if (!room) return ack?.({ ok: false, error: "Código inválido. Confirma o número no ecrã do professor." });
-    if (room.state !== "lobby") return ack?.({ ok: false, error: "A competição já começou." });
-    if (!clean) return ack?.({ ok: false, error: "Escreve o teu nome." });
-    if (playerNames(room).some((n) => n.toLowerCase() === clean.toLowerCase())) {
-      return ack?.({ ok: false, error: "Esse nome já está a ser usado. Escolhe outro." });
-    }
+  socket.on("player:join", async ({ code, key } = {}, ack) => {
+    try {
+      if (!salaAberta()) {
+        return ack?.({ ok: false, error: "Sala fechada. Abre todos os dias às 17:55 (hora de Lisboa)." });
+      }
 
-    room.players.set(socket.id, { name: clean, score: 0, answer: null, last: 0 });
-    socket.data.playerOf = room.code;
-    socket.join(room.code);
-    io.to(room.hostId).emit("players", playerNames(room));
-    ack?.({ ok: true });
+      const room = rooms.get(String(code || "").trim());
+      if (!room) return ack?.({ ok: false, error: "Código inválido. Confirma o número no ecrã do professor." });
+
+      const r = await db.query("SELECT nome FROM chaves WHERE chave=$1", [
+        String(key || "").trim().toUpperCase(),
+      ]);
+      if (!r.rows.length) return ack?.({ ok: false, error: "Chave inválida." });
+
+      if (room.state !== "lobby") return ack?.({ ok: false, error: "A competição já começou." });
+
+      const clean = r.rows[0].nome;
+      if (playerNames(room).some((n) => n.toLowerCase() === clean.toLowerCase())) {
+        return ack?.({ ok: false, error: "Esta chave já está a ser usada na sala." });
+      }
+
+      room.players.set(socket.id, { name: clean, score: 0, answer: null, last: 0 });
+      socket.data.playerOf = room.code;
+      socket.join(room.code);
+      io.to(room.hostId).emit("players", playerNames(room));
+      ack?.({ ok: true, name: clean });
+    } catch (e) {
+      console.error(e);
+      ack?.({ ok: false, error: "Erro no servidor. Tenta outra vez." });
+    }
   });
 
   socket.on("player:answer", ({ choice } = {}) => {
@@ -227,9 +294,11 @@ io.on("connection", (socket) => {
     }
   });
 });
+
 // Atualiza a lista de alunos no ecrã do professor a cada segundo.
 setInterval(() => {
   for (const room of rooms.values()) sendRoster(room);
 }, 1000);
+
 const PORT = process.env.PORT || 3001;
 server.listen(PORT, () => console.log(`Servidor em http://localhost:${PORT}`));

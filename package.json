@@ -1,0 +1,27 @@
+{
+  "dependencies": {
+    "cors": "^2.8.6",
+    "express": "^5.3.0",
+    "pg": "^8.23.1",
+    "socket.io": "^4.8.4"
+  },
+  "name": "quiz-live",
+  "version": "1.0.0",
+  "description": "Competição em tempo real: o professor cria uma sala, os alunos entram com um código de 6 dígitos e respondem ao mesmo tempo. A pontuação (500 a 1000 por resposta certa, mais rápido = mais pontos) é calculada no servidor.",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pedropedro18/quiz-live.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/pedropedro18/quiz-live/issues"
+  },
+  "homepage": "https://github.com/pedropedro18/quiz-live#readme"
+}

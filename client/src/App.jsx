@@ -6,6 +6,13 @@ import MathText from "./MathText.jsx";
 const socket = io(import.meta.env.VITE_SERVER_URL || undefined);
 const LETTERS = ["A", "B", "C", "D"];
 
+/* ---- Pagamento: TROCA o número do WhatsApp (indicativo + número, sem + nem espaços) ---- */
+const WHATSAPP = "244923030010";
+const IBAN = "AO06 0060 0146 0100 6673 1808 4";
+const PRECO = "5.000 Kz";
+const MSG = `Olá! Já paguei ${PRECO} do acesso ao Desafio de Matemática. Envio o comprovativo. O meu nome é: `;
+const ZAP = `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(MSG)}`;
+
 function useCountdown(durationMs, key) {
   const [left, setLeft] = useState(0);
   useEffect(() => {
@@ -19,24 +26,81 @@ function useCountdown(durationMs, key) {
   return left;
 }
 
+function Pagamento() {
+  const [copiado, setCopiado] = useState(false);
+  return (
+    <div
+      style={{
+        border: "3px solid var(--ink)",
+        borderRadius: 14,
+        padding: 16,
+        marginTop: 20,
+        background: "#fff",
+      }}
+    >
+      <h2 style={{ margin: "0 0 6px" }}>Acesso para sempre: {PRECO}</h2>
+      <p>Paga por Multicaixa (transferência) para o IBAN:</p>
+      <p><b>{IBAN}</b></p>
+      <button
+        type="button"
+        className="btn ghost"
+        onClick={() => {
+          try { navigator.clipboard?.writeText(IBAN.replace(/\s/g, "")); } catch {}
+          setCopiado(true);
+        }}
+      >
+        {copiado ? "IBAN copiado ✓" : "Copiar IBAN"}
+      </button>
+      <p>Depois envia o comprovativo e recebes a tua chave.</p>
+      <a className="btn" href={ZAP} target="_blank" rel="noreferrer">
+        Enviar comprovativo no WhatsApp
+      </a>
+    </div>
+  );
+}
+
 export default function App() {
   const [mode, setMode] = useState("home");
+  const [pass, setPass] = useState("");
+
   return (
     <main className="app">
       <header className="brand">
         <span className="mark">∑</span> Desafio de Matemática
       </header>
+
       {mode === "home" && (
         <section className="home">
           <h1>Quem resolve mais rápido?</h1>
-          <p className="lead">O professor abre uma sala, os alunos entram com o código e respondem ao mesmo tempo.</p>
+          <p className="lead">
+            A sala abre todos os dias às 17:55. Entra com o código da sala e a tua chave de acesso.
+          </p>
           <div className="row">
             <button className="btn" onClick={() => setMode("player")}>Entrar numa sala</button>
-            <button className="btn ghost" onClick={() => setMode("host")}>Criar uma sala</button>
+            <button className="btn ghost" onClick={() => setMode("hostlogin")}>Sou o professor</button>
           </div>
+          <Pagamento />
         </section>
       )}
-      {mode === "host" && <Host />}
+
+      {mode === "hostlogin" && (
+        <form
+          className="join"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (pass.trim()) setMode("host");
+          }}
+        >
+          <h1>Professor</h1>
+          <label>
+            Password
+            <input type="password" value={pass} onChange={(e) => setPass(e.target.value)} />
+          </label>
+          <button className="btn" type="submit">Criar sala</button>
+        </form>
+      )}
+
+      {mode === "host" && <Host pass={pass} onError={() => setMode("hostlogin")} />}
       {mode === "player" && <Player />}
     </main>
   );
@@ -44,7 +108,23 @@ export default function App() {
 
 /* ---------------- Professor ---------------- */
 
-function Host() {
+function Host({ pass, onError }) {
+  const [roster, setRoster] = useState({ state: "lobby", players: [] });
+
+  useEffect(() => {
+    socket.on("roster", setRoster);
+    return () => socket.off("roster", setRoster);
+  }, []);
+
+  return (
+    <div className="host-layout">
+      <HostMain pass={pass} onError={onError} />
+      <Roster roster={roster} />
+    </div>
+  );
+}
+
+function HostMain({ pass, onError }) {
   const [code, setCode] = useState("");
   const [players, setPlayers] = useState([]);
   const [phase, setPhase] = useState("lobby");
@@ -55,7 +135,14 @@ function Host() {
   const left = useCountdown(q?.durationMs, q?.index);
 
   useEffect(() => {
-    socket.emit("host:create", null, (r) => setCode(r.code));
+    socket.emit("host:create", { pass }, (r) => {
+      if (r?.error) {
+        alert(r.error);
+        onError();
+      } else {
+        setCode(r.code);
+      }
+    });
     const onQuestion = (d) => { setQ(d); setAnswered(0); setPhase("question"); };
     const onResults = (d) => { setRes(d); setPhase("results"); };
     const onFinal = (d) => { setFin(d); setPhase("final"); };
@@ -168,21 +255,6 @@ function Host() {
 
   return null;
 }
-function Host() {
-  const [roster, setRoster] = useState({ state: "lobby", players: [] });
-
-  useEffect(() => {
-    socket.on("roster", setRoster);
-    return () => socket.off("roster", setRoster);
-  }, []);
-
-  return (
-    <div className="host-layout">
-      <HostMain />
-      <Roster roster={roster} />
-    </div>
-  );
-}
 
 function Roster({ roster }) {
   const asking = roster.state === "question";
@@ -215,11 +287,15 @@ function Roster({ roster }) {
     </aside>
   );
 }
+
 /* ---------------- Aluno ---------------- */
 
 function Player() {
   const [stage, setStage] = useState("join");
   const [code, setCode] = useState("");
+  const [key, setKey] = useState(() => {
+    try { return localStorage.getItem("chave") || ""; } catch { return ""; }
+  });
   const [name, setName] = useState("");
   const [err, setErr] = useState("");
   const [q, setQ] = useState(null);
@@ -248,9 +324,14 @@ function Player() {
   function join(e) {
     e.preventDefault();
     setErr("");
-    socket.emit("player:join", { code: code.trim(), name: name.trim() }, (r) => {
-      if (r.ok) setStage("wait");
-      else setErr(r.error);
+    socket.emit("player:join", { code: code.trim(), key: key.trim() }, (r) => {
+      if (r.ok) {
+        try { localStorage.setItem("chave", key.trim()); } catch {}
+        setName(r.name);
+        setStage("wait");
+      } else {
+        setErr(r.error);
+      }
     });
   }
 
@@ -262,19 +343,27 @@ function Player() {
 
   if (stage === "join") {
     return (
-      <form className="join" onSubmit={join}>
-        <h1>Entrar na sala</h1>
-        <label>
-          Código da sala
-          <input inputMode="numeric" maxLength={6} value={code} onChange={(e) => setCode(e.target.value)} />
-        </label>
-        <label>
-          O teu nome
-          <input maxLength={20} value={name} onChange={(e) => setName(e.target.value)} />
-        </label>
-        {err && <p className="err" role="alert">{err}</p>}
-        <button className="btn" type="submit">Entrar</button>
-      </form>
+      <>
+        <form className="join" onSubmit={join}>
+          <h1>Entrar na sala</h1>
+          <label>
+            Código da sala
+            <input inputMode="numeric" maxLength={6} value={code} onChange={(e) => setCode(e.target.value)} />
+          </label>
+          <label>
+            A tua chave de acesso
+            <input
+              maxLength={12}
+              autoCapitalize="characters"
+              value={key}
+              onChange={(e) => setKey(e.target.value)}
+            />
+          </label>
+          {err && <p className="err" role="alert">{err}</p>}
+          <button className="btn" type="submit">Entrar</button>
+        </form>
+        <Pagamento />
+      </>
     );
   }
 
