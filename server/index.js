@@ -11,7 +11,7 @@ app.use(cors());
 app.use(express.json());
 app.get("/", (_req, res) => res.send("Servidor do quiz está a funcionar."));
 
-/* ---------------- Horário: todos os dias às 18:00 (Lisboa) ---------------- */
+/* ---------------- Horário: todos os dias às 18:00 (Angola) ---------------- */
 
 const SESSAO = {
   hora: 18,
@@ -20,14 +20,14 @@ const SESSAO = {
   duracaoMin: 60, // e fecha às 19:00
 };
 
-function agoraLisboa() {
-  return new Date(new Date().toLocaleString("en-US", { timeZone: "Europe/Lisbon" }));
+function agoraLuanda() {
+  return new Date(new Date().toLocaleString("en-US", { timeZone: "Africa/Luanda" }));
 }
 
 function salaAberta() {
   // Para testes: ABRIR_SEMPRE=1 desliga a restrição horária.
   if (process.env.ABRIR_SEMPRE === "1") return true;
-  const n = agoraLisboa();
+  const n = agoraLuanda();
   const min = n.getHours() * 60 + n.getMinutes();
   const inicio = SESSAO.hora * 60 + SESSAO.minuto;
   return min >= inicio - SESSAO.abreAntesMin && min <= inicio + SESSAO.duracaoMin;
@@ -235,7 +235,7 @@ io.on("connection", (socket) => {
   socket.on("player:join", async ({ code, key } = {}, ack) => {
     try {
       if (!salaAberta()) {
-        return ack?.({ ok: false, error: "Sala fechada. Abre todos os dias às 17:55 (hora de Lisboa)." });
+        return ack?.({ ok: false, error: "Sala fechada. Abre todos os dias às 17:55 (hora de Angola)." });
       }
 
       const room = rooms.get(String(code || "").trim());
