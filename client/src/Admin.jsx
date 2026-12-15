@@ -3,27 +3,36 @@ import { useState } from "react";
 // Em desenvolvimento usa o proxy do Vite; em produção define VITE_SERVER_URL.
 const API = import.meta.env.VITE_SERVER_URL || "";
 
-function linkWhatsApp(nome, chave, telefone) {
+function linkWhatsApp(nome, chave, telefone, role = "aluno") {
   const site = window.location.origin;
   const msg =
-    `Olá ${nome}! O teu acesso ao Desafio de Matemática está ativo.\n\n` +
-    `A tua chave de acesso: ${chave}\n` +
-    `Site: ${site}\n\n` +
-    `A sala abre todos os dias às 17:55 (hora de Angola). ` +
-    `O código da sala envio antes de começar. Guarda esta chave, é só tua.`;
-  const num = telefone.replace(/\D/g, "");
+    role === "professor"
+      ? `Olá ${nome}! O teu acesso de professor ao Desafio de Matemática está ativo.\n\n` +
+        `´A tua chave de professor: ${chave}\n` +
+        `Site: ${site}\n\n` +
+        `No site, clica em «Sou o professor» e escreve esta chave para criar a sala. ` +
+        `Guarda esta chave, é só tua.`
+      : `Olá ${nome}! O teu acesso ao Desafio de Matemática está ativo.\n\n` +
+        `A tua chave de acesso: ${chave}\n` +
+        `Site: ${site}\n\n` +
+        `A sala abre todos os dias às 17:55 (hora de Angola). ` +
+        `O código da sala envio antes de começar. Guarda esta chave, é só tua.`;
+  const num = (telefone || "").replace(/\D/g, "");
   return `https://wa.me/${num}?text=${encodeURIComponent(msg)}`;
 }
 
 export default function Admin() {
   const [pass, setPass] = useState("");
   const [entrou, setEntrou] = useState(false);
+  const [role, setRole] = useState("aluno");
   const [nome, setNome] = useState("");
   const [telefone, setTelefone] = useState("");
   const [nova, setNova] = useState(null);
   const [lista, setLista] = useState([]);
   const [erro, setErro] = useState("");
   const [aCarregar, setACarregar] = useState(false);
+
+  const ehProf = role === "professor";
 
   async function pedir(caminho, opcoes = {}) {
     const r = await fetch(API + caminho, {
@@ -54,12 +63,14 @@ export default function Admin() {
   async function criar(e) {
     e.preventDefault();
     setErro("");
-    if (!nome.trim()) return setErro("Escreve o nome do aluno.");
+    if (!nome.trim()) {
+      return setErro(ehProf ? "Escreve o nome do professor." : "Escreve o nome do aluno.");
+    }
     setACarregar(true);
     try {
       const r = await pedir("/admin/chaves", {
         method: "POST",
-        body: JSON.stringify({ nome: nome.trim() }),
+        body: JSON.stringify({ nome: nome.trim(), role }),
       });
       setNova({ ...r, telefone });
       setNome("");
@@ -98,12 +109,32 @@ export default function Admin() {
 
       <form className="join" onSubmit={criar}>
         <h1>Nova chave</h1>
+
+        <div className="row" style={{ marginBottom: 12 }}>
+          <button
+            type="button"
+            className={"btn" + (!ehProf ? "" : " ghost")}
+            onClick={() => setRole("aluno")}
+          >
+            Aluno
+          </button>
+          <button
+            type="button"
+            className={"btn" + (ehProf ? "" : " ghost")}
+            onClick={() => setRole("professor")}
+          >
+            Professor
+          </button>
+        </div>
+
         <label>
-          Nome do aluno (aparece na classificação)
+          {ehProf
+            ? "Nome do professor"
+            : "Nome do aluno (aparece na classificação)"}
           <input maxLength={20} value={nome} onChange={(e) => setNome(e.target.value)} />
         </label>
         <label>
-          WhatsApp do aluno (opcional, ex.: 244923000000)
+          {ehProf ? "WhatsApp do professor" : "WhatsApp do aluno"} (opcional, ex.: 244923000000)
           <input
             inputMode="numeric"
             value={telefone}
@@ -112,7 +143,7 @@ export default function Admin() {
         </label>
         {erro && <p className="err" role="alert">{erro}</p>}
         <button className="btn" type="submit" disabled={aCarregar}>
-          Criar chave
+          {ehProf ? "Criar chave de professor" : "Criar chave"}
         </button>
       </form>
 
@@ -126,13 +157,15 @@ export default function Admin() {
             background: "#fff",
           }}
         >
-          <h2 style={{ margin: "0 0 6px" }}>Chave criada para {nova.nome}</h2>
+          <h2 style={{ margin: "0 0 6px" }}>
+            Chave de {nova.role === "professor" ? "professor" : "aluno"} criada para {nova.nome}
+          </h2>
           <p style={{ fontSize: 28, letterSpacing: 3 }}>
             <b>{nova.chave}</b>
           </p>
           <a
             className="btn"
-            href={linkWhatsApp(nova.nome, nova.chave, nova.telefone || "")}
+            href={linkWhatsApp(nova.nome, nova.chave, nova.telefone || "", nova.role)}
             target="_blank"
             rel="noreferrer"
           >
@@ -145,10 +178,26 @@ export default function Admin() {
       <ol className="board">
         {lista.map((c) => (
           <li key={c.chave}>
-            <span>{c.nome}</span>
+            <span>
+              {c.nome}
+              {c.role === "professor" && (
+                <small
+                  style={{
+                    marginLeft: 8,
+                    padding: "2px 8px",
+                    borderRadius: 999,
+                    border: "2px solid var(--ink)",
+                    fontSize: 12,
+                    fontWeight: 700,
+                  }}
+                >
+                  Professor
+                </small>
+              )}
+            </span>
             <b>{c.chave}</b>
             <a
-              href={linkWhatsApp(c.nome, c.chave, "")}
+              href={linkWhatsApp(c.nome, c.chave, "", c.role)}
               target="_blank"
               rel="noreferrer"
               title="Reenviar no WhatsApp"
