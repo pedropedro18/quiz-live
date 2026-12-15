@@ -6,6 +6,7 @@ export default defineConfig({
   server: {
     proxy: {
       "/socket.io": { target: "http://localhost:3001", ws: true },
+      "/admin/chaves": "http://localhost:3001",
     },
   },
 });

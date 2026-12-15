@@ -1,3 +1,4 @@
+import "dotenv/config";
 import express from "express";
 import http from "http";
 import cors from "cors";
@@ -180,9 +181,17 @@ function closeRoom(room) {
 }
 
 io.on("connection", (socket) => {
-  // ---- Professor ----
+  // ---- Professor (usa PROF_PASS, separada da ADMIN_PASS) ----
   socket.on("host:create", (data, ack) => {
-    if (!process.env.ADMIN_PASS || data?.pass !== process.env.ADMIN_PASS) {
+    // DIAGNÓSTICO (apagar depois): não imprime senhas, só o estado.
+    console.log(
+      "PROF_PASS definida?", !!process.env.PROF_PASS,
+      "| recebida:", typeof data?.pass,
+      String(data?.pass ?? "").length, "caracteres"
+    );
+
+    const senha = String(data?.pass ?? "").trim();
+    if (!process.env.PROF_PASS || senha !== process.env.PROF_PASS) {
       return ack?.({ error: "Password errada." });
     }
     const code = makeCode();
