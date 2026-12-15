@@ -41,17 +41,35 @@ const admin = (req, res, next) =>
     ? next()
     : res.sendStatus(401);
 
+// Cria chave de aluno (padrão) ou de professor: body { nome, role: "aluno" | "professor" }
 app.post("/admin/chaves", admin, async (req, res) => {
-  const nome = String(req.body?.nome || "").trim().slice(0, 20);
-  if (!nome) return res.status(400).json({ erro: "Falta o nome" });
-  const chave = crypto.randomBytes(4).toString("hex").toUpperCase();
-  await db.query("INSERT INTO chaves (chave, nome) VALUES ($1,$2)", [chave, nome]);
-  res.json({ chave, nome });
+  try {
+    const nome = String(req.body?.nome || "").trim().slice(0, 20);
+    const role = req.body?.role === "professor" ? "professor" : "aluno";
+    if (!nome) return res.status(400).json({ erro: "Falta o nome" });
+    const chave = crypto.randomBytes(4).toString("hex").toUpperCase();
+    await db.query("INSERT INTO chaves (chave, nome, role) VALUES ($1,$2,$3)", [
+      chave,
+      nome,
+      role,
+    ]);
+    res.json({ chave, nome, role });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ erro: "Erro ao criar a chave" });
+  }
 });
 
 app.get("/admin/chaves", admin, async (_req, res) => {
-  const r = await db.query("SELECT chave, nome, criada FROM chaves ORDER BY criada DESC");
-  res.json(r.rows);
+  try {
+    const r = await db.query(
+      "SELECT chave, nome, role, criada FROM chaves ORDER BY criada DESC"
+    );
+    res.json(r.rows);
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ erro: "Erro ao listar as chaves" });
+  }
 });
 
 /* ---------------- Servidor e salas ---------------- */
@@ -181,19 +199,24 @@ function closeRoom(room) {
 }
 
 io.on("connection", (socket) => {
-  // ---- Professor (usa PROF_PASS, separada da ADMIN_PASS) ----
-  socket.on("host:create", (data, ack) => {
-    // DIAGNÓSTICO (apagar depois): não imprime senhas, só o estado.
-    console.log(
-      "PROF_PASS definida?", !!process.env.PROF_PASS,
-      "| recebida:", typeof data?.pass,
-      String(data?.pass ?? "").length, "caracteres"
-    );
-
+  // ---- Professor: entra com a chave de professor criada pelo admin ----
+  // (a PROF_PASS antiga continua a funcionar como reserva)
+  socket.on("host:create", async (data, ack) => {
     const senha = String(data?.pass ?? "").trim();
-    if (!process.env.PROF_PASS || senha !== process.env.PROF_PASS) {
-      return ack?.({ error: "Password errada." });
+
+    let ok = false;
+    try {
+      const r = await db.query(
+        "SELECT 1 FROM chaves WHERE chave=$1 AND role='professor'",
+        [senha.toUpperCase()]
+      );
+      ok = r.rows.length > 0;
+    } catch (e) {
+      console.error(e);
     }
+    if (!ok && process.env.PROF_PASS && senha === process.env.PROF_PASS) ok = true;
+    if (!ok) return ack?.({ error: "Chave de professor inválida." });
+
     const code = makeCode();
     const room = {
       code,
@@ -250,10 +273,13 @@ io.on("connection", (socket) => {
       const room = rooms.get(String(code || "").trim());
       if (!room) return ack?.({ ok: false, error: "Código inválido. Confirma o número no ecrã do professor." });
 
-      const r = await db.query("SELECT nome FROM chaves WHERE chave=$1", [
+      const r = await db.query("SELECT nome, role FROM chaves WHERE chave=$1", [
         String(key || "").trim().toUpperCase(),
       ]);
       if (!r.rows.length) return ack?.({ ok: false, error: "Chave inválida." });
+      if (r.rows[0].role === "professor") {
+        return ack?.({ ok: false, error: "Esta chave é de professor. Usa o botão «Sou o professor»." });
+      }
 
       if (room.state !== "lobby") return ack?.({ ok: false, error: "A competição já começou." });
 

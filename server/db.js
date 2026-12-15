@@ -13,4 +13,8 @@ await db.query(`
     nome   TEXT NOT NULL,
     criada TIMESTAMP DEFAULT now()
   )
-`);
+    `);
+    await db.query(`
+  ALTER TABLE chaves ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'aluno'
+  `);
+   
