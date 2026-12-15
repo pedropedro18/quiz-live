@@ -34,14 +34,14 @@ function salaAberta() {
   return min >= inicio - SESSAO.abreAntesMin && min <= inicio + SESSAO.duracaoMin;
 }
 
-/* ---------------- Admin: criar e listar chaves ---------------- */
+/* ---------------- Admin: criar, listar e apagar chaves ---------------- */
 
 const admin = (req, res, next) =>
   process.env.ADMIN_PASS && req.headers["x-admin"] === process.env.ADMIN_PASS
     ? next()
     : res.sendStatus(401);
 
-// Cria chave de aluno (padrão) ou de professor: body { nome, role: "aluno" | "professor" }
+// body { nome, role: "aluno" | "professor" }
 app.post("/admin/chaves", admin, async (req, res) => {
   try {
     const nome = String(req.body?.nome || "").trim().slice(0, 20);
@@ -69,6 +69,18 @@ app.get("/admin/chaves", admin, async (_req, res) => {
   } catch (e) {
     console.error(e);
     res.status(500).json({ erro: "Erro ao listar as chaves" });
+  }
+});
+
+app.delete("/admin/chaves/:chave", admin, async (req, res) => {
+  try {
+    await db.query("DELETE FROM chaves WHERE chave=$1", [
+      String(req.params.chave).toUpperCase(),
+    ]);
+    res.json({ ok: true });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ erro: "Erro ao apagar a chave" });
   }
 });
 
