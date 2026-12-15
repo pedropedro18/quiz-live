@@ -8,9 +8,9 @@ function linkWhatsApp(nome, chave, telefone, role = "aluno") {
   const msg =
     role === "professor"
       ? `Olá ${nome}! O teu acesso de professor ao Desafio de Matemática está ativo.\n\n` +
-        `´A tua chave de professor: ${chave}\n` +
+      `A tua chave de professor: ${chave}\n` +
         `Site: ${site}\n\n` +
-        `No site, clica em «Sou o professor» e escreve esta chave para criar a sala. ` +
+        `No site, clica em «Sou o professor» e escreve esta chave para criar a sala.`  +
         `Guarda esta chave, é só tua.`
       : `Olá ${nome}! O teu acesso ao Desafio de Matemática está ativo.\n\n` +
         `A tua chave de acesso: ${chave}\n` +
@@ -80,6 +80,18 @@ export default function Admin() {
       setErro(err.message);
     }
     setACarregar(false);
+  }
+
+  async function apagar(c) {
+    if (!window.confirm(`Apagar a chave de ${c.nome}?`)) return;
+    setErro("");
+    try {
+      await pedir("/admin/chaves/" + c.chave, { method: "DELETE" });
+      if (nova?.chave === c.chave) setNova(null);
+      setLista(await pedir("/admin/chaves"));
+    } catch (err) {
+      setErro(err.message);
+    }
   }
 
   if (!entrou) {
@@ -204,6 +216,14 @@ export default function Admin() {
             >
               📲
             </a>
+            <button
+              type="button"
+              onClick={() => apagar(c)}
+              title="Apagar chave"
+              style={{ background: "none", border: 0, cursor: "pointer", fontSize: 18 }}
+            >
+              🗑️
+            </button>
           </li>
         ))}
       </ol>
