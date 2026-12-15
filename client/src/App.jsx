@@ -117,6 +117,18 @@ export default function App() {
   const [mode, setMode] = useState("home");
   const [pass, setPass] = useState("");
 
+  function voltarInicio() {
+    setPass("");
+    setMode("home");
+  }
+
+  function sairDaSala() {
+    // Recarregar desliga o socket. Se for o professor, o servidor fecha a sala.
+    if (window.confirm("Isto fecha a sala para todos os alunos. Continuar?")) {
+      window.location.reload();
+    }
+  }
+
   return (
     <main className="app">
       {intro && <Intro onEnter={() => setIntro(false)} />}
@@ -154,11 +166,27 @@ export default function App() {
             <input type="password" value={pass} onChange={(e) => setPass(e.target.value)} />
           </label>
           <button className="btn" type="submit">Criar sala</button>
+          <button className="btn ghost" type="button" onClick={voltarInicio}>
+            ← Voltar
+          </button>
         </form>
       )}
 
-      {mode === "host" && <Host pass={pass} onError={() => setMode("hostlogin")} />}
-      {mode === "player" && <Player />}
+      {mode === "host" && (
+        <>
+          <button
+            className="btn ghost"
+            type="button"
+            style={{ marginBottom: 12 }}
+            onClick={sairDaSala}
+          >
+            ← Voltar
+          </button>
+          <Host pass={pass} onError={() => setMode("hostlogin")} />
+        </>
+      )}
+
+      {mode === "player" && <Player onBack={voltarInicio} />}
       {mode === "admin" && <Admin />}
     </main>
   );
@@ -348,7 +376,7 @@ function Roster({ roster }) {
 
 /* ---------------- Aluno ---------------- */
 
-function Player() {
+function Player({ onBack }) {
   const [stage, setStage] = useState("join");
   const [code, setCode] = useState("");
   const [key, setKey] = useState(() => {
@@ -419,6 +447,9 @@ function Player() {
           </label>
           {err && <p className="err" role="alert">{err}</p>}
           <button className="btn" type="submit">Entrar</button>
+          <button className="btn ghost" type="button" onClick={onBack}>
+            ← Voltar
+          </button>
         </form>
         <Pagamento />
       </>
@@ -430,6 +461,9 @@ function Player() {
       <section className="center">
         <h1>Estás dentro, {name}!</h1>
         <p className="lead">Aguarda o professor começar a competição.</p>
+        <button className="btn ghost" onClick={() => window.location.reload()}>
+          ← Sair da sala
+        </button>
       </section>
     );
   }
